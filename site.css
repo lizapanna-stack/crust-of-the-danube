@@ -427,3 +427,25 @@ footer svg{width:100%;height:10px;margin-top:10px}
 
 /* review screenshots only (?y=): show the end state of the two moments */
 .rv .s1 svg,.rv .s1 g,.rv .s1 .dripl,.rv .s1 .m8,.rv .s7 .lg rect,.rv .s7 .lg .b1,.rv .s7 .lg .b2,.rv .s7 .lg .b3{animation:none!important;opacity:1!important;clip-path:none!important;transform:none!important} .rv .s7 .lg .t.x{opacity:0!important}
+
+/* Interaction refinement: stripe hits never pass through the text overlay.
+   One persistent readout for both orientations, separate from the B01 anchor. */
+.probe{touch-action:pan-y;z-index:2}
+.probe::after{content:"";position:absolute;pointer-events:none;background:var(--ink);box-shadow:0 0 0 1px var(--paper)}
+.probe[data-field="h"]::after{left:var(--selected,89.9%);top:0;bottom:0;width:1px}
+.probe[data-field="v"]{left:34px;right:auto;width:104px}
+.probe[data-field="v"]::after{top:var(--selected,89.9%);left:0;right:0;height:1px}
+.fieldread{font-size:max(12px,calc(14*var(--u,1px)));line-height:1.45;margin-bottom:8px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.fieldread output{font-weight:500;min-width:30ch}
+.fieldread span{color:var(--ink2);font-size:max(11px,calc(11*var(--u,1px)));align-self:center}
+.panel{transition:none}
+@media(min-width:1000px){
+  .s1col{pointer-events:none}
+  .s1col>*{pointer-events:auto}
+  .fl.n .g224{grid-template-columns:minmax(0,calc(1100*var(--u)))}
+  .fl.n .s224{margin-top:0}
+}
+@media(max-width:999.98px){
+  .fieldread{padding:10px 20px 0;margin-bottom:0}
+  .fieldread output{min-width:0}
+}
