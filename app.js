@@ -30,25 +30,40 @@
   }
 
   /* ---------------------------------------------------------------- 1a opening stripe field */
-  const fb = document.querySelector('.fieldbox');
-  if (fb) {
-    const probe = fb.querySelector('.probe'), tip = fb.querySelector('.tip');
-    let cur = D4.i8;
-    const set = (i, show) => {
-      cur = clamp(i, 0, N - 1);
-      probe.setAttribute('aria-valuenow', cur + 1); probe.setAttribute('aria-valuetext', said(cur));
-      tip.textContent = `${day(cur)} · ${fmt(R[cur][1])} cm → ${R[cur][2].toFixed(1)} g`;
-      const W = fb.clientWidth, h = tip.offsetWidth / 2 + 4, x = (cur + .5) / N * W; tip.style.left = (W > 2 * h ? clamp(x, h, W - h) : W / 2) + 'px';   // keep the label inside the page at every width
-      fb.classList.toggle('on', !!show);
-    };
-    set(cur, false);
-    const fromX = ev => { const r = probe.getBoundingClientRect(); return Math.floor((ev.clientX - r.left) / r.width * N); };
-    probe.addEventListener('pointermove', ev => set(fromX(ev), true));
-    probe.addEventListener('pointerdown', ev => set(fromX(ev), true));
-    probe.addEventListener('pointerleave', () => fb.classList.remove('on'));
-    probe.addEventListener('keydown', ev => { const j = keyStep(ev, cur); if (j !== null) { ev.preventDefault(); set(j, true); } });
-    probe.addEventListener('blur', () => fb.classList.remove('on'));
+  const probes = [...document.querySelectorAll('.probe[data-field]')];
+  const responsive = matchMedia('(max-width: 999.98px)');
+  const fieldread = document.getElementById('fieldread');
+  let fieldCur = D4.i8;
+  function fieldSet(i) {
+    fieldCur = clamp(i, 0, N - 1);
+    for (const probe of probes) {
+      probe.setAttribute('aria-valuenow', fieldCur + 1);
+      probe.setAttribute('aria-valuetext', said(fieldCur));
+      probe.style.setProperty('--selected', (fieldCur + .5) / N * 100 + '%');
+    }
+    fieldread.textContent = `${day(fieldCur)} · ${fmt(R[fieldCur][1])} cm → ${R[fieldCur][2].toFixed(1)} g`;
   }
+  function fieldAccess() {
+    for (const probe of probes) {
+      const active = (probe.dataset.field === 'v') === responsive.matches;
+      probe.tabIndex = active ? 0 : -1;
+      probe.setAttribute('aria-hidden', String(!active));
+    }
+  }
+  for (const probe of probes) {
+    const vertical = probe.dataset.field === 'v';
+    const fromPointer = ev => {
+      const r = probe.getBoundingClientRect();
+      return Math.floor((vertical ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width) * N);
+    };
+    probe.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') fieldSet(fromPointer(ev)); });
+    probe.addEventListener('pointerdown', ev => fieldSet(fromPointer(ev)));
+    probe.addEventListener('keydown', ev => {
+      const j = ev.key === 'ArrowUp' ? fieldCur - 1 : ev.key === 'ArrowDown' ? fieldCur + 1 : keyStep(ev, fieldCur);
+      if (j !== null) { ev.preventDefault(); fieldSet(j); }
+    });
+  }
+  if (probes.length) { fieldSet(fieldCur); fieldAccess(); responsive.addEventListener('change', fieldAccess); }
 
   /* ---------------------------------------------------------------- 1b calendar */
   const out = document.querySelector('.calread output'), inp = document.getElementById('day');
@@ -76,7 +91,14 @@
     s.addEventListener('keydown', ev => { const j = keyStep(ev, calCur, monthJump); if (j !== null) { ev.preventDefault(); calSet(j); } });
   }
   if (inp) inp.addEventListener('change', () => { const i = R.findIndex(r => r[0] === inp.value); if (i >= 0) calSet(i, true); else out.textContent = 'Choose a morning between 1 January and 8 November 2026.'; });
-  if (cals.length) calSet(calCur);
+  function calAccess() {
+    for (const s of cals) {
+      const active = s.getClientRects().length > 0;
+      s.setAttribute('tabindex', active ? '0' : '-1');
+      s.setAttribute('aria-hidden', String(!active));
+    }
+  }
+  if (cals.length) { calSet(calCur); calAccess(); responsive.addEventListener('change', calAccess); }
 
   /* ---------------------------------------------------------------- 2 scene 4 */
   const sec = document.querySelector('.s4'), svg = document.getElementById('chart');
@@ -133,20 +155,20 @@
     const sl = ['0.28 g/cm', '0.12 g/cm', '0.17 g/cm', '0.17 g/cm'];
     AN.forEach(([id, cm, g], j) => {
       el('line', { x1: sx + 14, y1: yc(cm), x2: gx, y2: yg(g), stroke: C.ink, 'stroke-width': mobile ? 1.4 : 1.8 }, groups.anch);
-      tx(mobile ? `${id} ${g} g` : `${g} g`, { x: gx + (mobile ? 12 : 50), y: yg(g) + 4 + (mobile ? 0 : 0), 'font-size': fs, fill: C.gram, class: 'fm', 'font-weight': 500 }, groups.anch);
+      tx(mobile ? `${id} ${g} g` : `${g} g`, { x: gx + (mobile ? 5 : 50), y: yg(g) + 4, 'font-size': mobile ? 10 : fs, fill: C.gram, class: 'fm', 'font-weight': 500 }, groups.anch);
       if (!mobile) tx(`${id}  ${fmt(cm)} cm`, { x: sx + 24, y: yc(cm) - 7, 'font-size': fs, fill: C.ink, class: 'fm', 'font-weight': 500 }, groups.anch);
       if (!mobile && j < 4) tx(sl[j], { x: gx + 300, y: (yg(g) + yg(AN[j + 1][2])) / 2 + 4, 'font-size': fs - 2, fill: C.gram, class: 'fm' }, groups.anch);
     });
     el('circle', { cx: gx, cy: yg(D4.straight), r: 4, fill: 'none', stroke: C.gram, 'stroke-dasharray': '2 2' }, groups.anch);
     el('line', { x1: sx + 14, y1: yc(-1), x2: gx, y2: yg(237), stroke: C.ink2, 'stroke-dasharray': '4 4', 'stroke-width': 1 }, groups.anch);
-    tx(mobile ? 'straight line: 123.2' : 'straight line B01–B05 at 120 cm: 123.2 g', { x: gx + (mobile ? 12 : 50), y: yg(D4.straight) + 5, 'font-size': fs - 2, fill: C.ink2, class: 'fm' }, groups.anch);
+    tx(mobile ? '123.2 g' : 'straight line B01–B05 at 120 cm: 123.2 g', { x: gx + (mobile ? 5 : 50), y: yg(D4.straight) + 5, 'font-size': fs - 2, fill: C.ink2, class: 'fm' }, groups.anch);
     // stage 3 worked example
     G('ex'); const g259 = 153.4;
     el('line', { x1: sx + 14, y1: yc(259), x2: gx, y2: yg(g259), stroke: C.gram, 'stroke-dasharray': '6 4', 'stroke-width': 1.6 }, groups.ex);
     if (!mobile) tx('259 cm → 153.4 g, calculated', { x: gx + 50, y: yg(g259) + 4, 'font-size': fs - 1, fill: C.gram, class: 'fm' }, groups.ex);
     // stage 1 labels
     G('one');
-    tx('−1 cm', { x: sx - (mobile ? 8 : 24), y: yc(-1) - (mobile ? 12 : 30), 'font-size': mobile ? 22 : 40, 'text-anchor': 'end', fill: C.ink, class: 'fm' }, groups.one);
+    tx('−1 cm', { x: mobile ? 5 : sx - 24, y: yc(-1) - (mobile ? 12 : 30), 'font-size': mobile ? 18 : 40, 'text-anchor': mobile ? 'start' : 'end', fill: C.ink, class: 'fm' }, groups.one);
     tx('103 g', { x: gx + (mobile ? -2 : 50), y: yg(103) - (mobile ? 14 : -14), 'font-size': mobile ? 22 : 40, 'text-anchor': mobile ? 'end' : 'start', fill: C.gram, class: 'fm' }, groups.one);
     groups.dot = el('circle', { r: mobile ? 4 : 6, fill: C.low, stroke: C.ink, 'stroke-width': 1.5 });
     // stage 4 labels
@@ -154,13 +176,23 @@
     if (!mobile) {
       const base = 540, X0 = 200, XW = 1336;
       el('rect', { x: X0, y: base - 1, width: XW, height: 2, fill: C.ink }, groups.mir);
-      [[93, C.low, '93 cm shipping'], [120, C.amb, '120 cm drinking water threshold']].forEach(([c, cl, t]) => { const y = base - (c + 1) * .52; el('line', { x1: X0, x2: X0 + XW, y1: y, y2: y, stroke: cl }, groups.mir); tx(t, { x: X0 + XW, y: y - 6, 'font-size': fs - 1, 'text-anchor': 'end', fill: C.ink, class: 'fm' }, groups.mir); });
+      [[93, C.low, '93 cm study reference'], [120, C.amb, '120 cm drinking water threshold']].forEach(([c, cl, t]) => { const y = base - (c + 1) * .52; el('line', { x1: X0, x2: X0 + XW, y1: y, y2: y, stroke: cl }, groups.mir); tx(t, { x: X0 + XW, y: y - 6, 'font-size': fs - 1, 'text-anchor': 'end', fill: C.ink, class: 'fm' }, groups.mir); });
       D4.ms.forEach((d, j) => tx(D4.mn[j], { x: X0 + d * XW / N + 3, y: base + 18, 'font-size': fs - 1, fill: C.ink, class: 'fm' }, groups.mir));
       tx('river, cm', { x: 64, y: base - 30, 'font-size': fs, fill: C.ink, class: 'fm' }, groups.mir);
       tx('observed', { x: 64, y: base - 12, 'font-size': fs - 1, fill: C.ink2, class: 'fm' }, groups.mir);
       tx('water, g', { x: 64, y: base + 26, 'font-size': fs, fill: C.gram, class: 'fm' }, groups.mir);
       tx('by the rule,', { x: 64, y: base + 44, 'font-size': fs - 1, fill: C.ink2, class: 'fm' }, groups.mir);
       tx('calculated', { x: 64, y: base + 60, 'font-size': fs - 1, fill: C.ink2, class: 'fm' }, groups.mir);
+      for (const c of [200, 400]) {
+        const y = base - (c + 1) * .52;
+        el('line', {x1: X0-5, x2: X0, y1: y, y2: y, stroke: C.ink2}, groups.mir);
+        tx(String(c), {x: X0-10, y: y+4, 'text-anchor':'end', 'font-size':fs-1, fill:C.ink2, class:'fm'}, groups.mir);
+      }
+      for (const g of [100, 180]) {
+        const y = 543 + g * 1.15;
+        el('line', {x1:X0-5, x2:X0, y1:y, y2:y, stroke:C.gram}, groups.mir);
+        tx(String(g), {x:X0-10, y:y+4, 'text-anchor':'end', 'font-size':fs-1, fill:C.gram, class:'fm'}, groups.mir);
+      }
       const call = (i, t, end) => { const [, , q] = L.mir(i, R[i][1], R[i][2]); el('line', { x1: q[0], x2: q[0], y1: q[1] + 4, y2: q[1] + 22, stroke: C.ink }, groups.mir); tx(t, { x: q[0] + (end ? -4 : 4), y: q[1] + 36, 'font-size': fs - 1, 'text-anchor': end ? 'end' : 'start', fill: C.ink, class: 'fm' }, groups.mir); };
       call(D4.imax, '27 Feb · 476 cm → 182.8 g · never baked'); call(D4.i8, '8 Oct · −1 cm → 103 g · baked as B01', true);
     } else {
@@ -169,6 +201,14 @@
       tx('river, cm', { x: 170, y: 13, 'font-size': 11, 'text-anchor': 'end', fill: C.ink, class: 'fm' }, groups.mir);
       tx('water, g', { x: 180, y: 13, 'font-size': 11, fill: C.gram, class: 'fm' }, groups.mir);
       [[93, C.low], [120, C.amb]].forEach(([c, cl]) => { const x = 175 - (c + 1) * .27; el('line', { x1: x, x2: x, y1: 20, y2: 500, stroke: cl }, groups.mir); });
+      for (const c of [200, 400]) {
+        const x = 175-(c+1)*.27;
+        tx(String(c), {x, y:514, 'text-anchor':'middle', 'font-size':10, fill:C.ink2, class:'fm'}, groups.mir);
+      }
+      for (const g of [100, 180]) {
+        const x = 178+g*.72;
+        tx(String(g), {x, y:514, 'text-anchor':'middle', 'font-size':10, fill:C.gram, class:'fm'}, groups.mir);
+      }
       const [, , q] = L.mir(D4.i8, -1, 103); tx('8 Oct → B01', { x: q[0] + 6, y: q[1] + 4, 'font-size': 11, fill: C.ink, class: 'fm' }, groups.mir);
     }
     groups.sel = el('g', {}); groups.selA = el('line', { stroke: C.ink, 'stroke-width': 2 }, groups.sel); groups.selB = el('line', { stroke: C.ink, 'stroke-width': 2 }, groups.sel);
@@ -210,13 +250,13 @@
       A.setAttribute('stroke-opacity', o.toFixed(3)); B.setAttribute('stroke-opacity', o.toFixed(3));
     }
     const k = stageOf(p);
-    document.querySelectorAll('.panel').forEach(n => n.classList.toggle('on', +n.dataset.k === k));
+    document.querySelectorAll('.panel').forEach(n => { const active = +n.dataset.k === k; n.classList.toggle('on', active); n.setAttribute('aria-hidden', String(!active)); });
     document.querySelectorAll('.steps button').forEach(b => b.toggleAttribute('aria-current', false) || (+b.dataset.k === k && b.setAttribute('aria-current', 'step')));
     drawSel(p);
   }
 
   function drawSel(p) {
-    const show = sel !== null && P > .4;
+    const show = sel !== null && p >= .4;
     groups.sel.setAttribute('opacity', show ? 1 : 0);
     if (!show) return;
     const m = RM.matches ? (stageOf(p) === 3 ? 1 : 0) : sm(p, .62, .86);
@@ -246,7 +286,7 @@
     RM.addEventListener('change', () => draw(P));
     const pick = ev => {
       const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY; const q = pt.matrixTransform(svg.getScreenCTM().inverse());
-      const m = sm(P, .62, .86);
+      const m = RM.matches ? (stageOf(P) === 3 ? 1 : 0) : sm(P, .62, .86);
       let best = 0, bd = 1e9;
       for (let i = 0; i < N; i++) { const [pa, , pq] = geom(i, m); const d = m > .5 ? (mobile ? Math.abs(pa[1] - q.y) : Math.abs(pa[0] - q.x)) : Math.abs(pa[1] - q.y) + (Math.abs(q.x - L.sx) < 60 ? 0 : Math.abs(pq[1] - q.y)); if (d < bd) { bd = d; best = i; } }
       setSel(best);
@@ -306,13 +346,15 @@
     const zim = dlg.querySelector('img'), zv = dlg.querySelector('.zv'), zpx = dlg.querySelector('.px');
     // Actual pixels: one file pixel per screen pixel, scrolled to the point chosen (or the centre)
     const setPx = (on, fx = .5, fy = .5) => {
+      if (on && (!zim.complete || !zim.naturalWidth)) return;
       dlg.classList.toggle('actual', on); zpx.setAttribute('aria-pressed', on);
       zim.style.width = on ? zim.naturalWidth / devicePixelRatio + 'px' : '';
       if (on) requestAnimationFrame(() => { zv.scrollLeft = zim.offsetWidth * fx - zv.clientWidth / 2; zv.scrollTop = zim.offsetHeight * fy - zv.clientHeight / 2; });
     };
     document.querySelectorAll('.zoom').forEach(b => b.addEventListener('click', () => {
-      setPx(false); zim.src = b.dataset.full; zim.alt = b.querySelector('img')?.alt || ''; dlg.querySelector('p').textContent = b.dataset.cap; dlg.showModal();
+      setPx(false); zpx.disabled = true; zim.src = b.dataset.full; if (zim.complete && zim.naturalWidth) zpx.disabled = false; zim.alt = b.querySelector('img')?.alt || ''; dlg.querySelector('p').textContent = b.dataset.cap; dlg.showModal();
     }));
+    zim.addEventListener('load', () => { zpx.disabled = false; });
     zpx.addEventListener('click', () => setPx(!dlg.classList.contains('actual')));
     zim.addEventListener('click', ev => { if (dlg.classList.contains('actual')) return setPx(false); const r = zim.getBoundingClientRect(); setPx(true, (ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); });
     dlg.querySelector('.close').addEventListener('click', () => dlg.close());
